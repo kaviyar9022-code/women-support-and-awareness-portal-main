@@ -1,0 +1,158 @@
+{
+  "info": {
+    "_postman_id": "82d69d8f-3861-47d7-8cb7-ae064ba8fb54",
+    "name": "Women Support Portal API",
+    "description": "REST API checks for health, CSRF, public resource search/details, cookie-based admin login, protected CRUD, and validation. Set adminEmail and adminPassword before running the collection.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api" },
+    { "key": "unauthBaseUrl", "value": "http://127.0.0.1:5000/api" },
+    { "key": "adminEmail", "value": "" },
+    { "key": "adminPassword", "value": "" },
+    { "key": "csrfToken", "value": "" },
+    { "key": "resourceId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Get CSRF token",
+      "request": { "method": "GET", "url": "{{baseUrl}}/auth/csrf" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('initializes CSRF protection', function () {", "  pm.response.to.have.status(200);", "  var token = pm.response.json().csrfToken;", "  pm.expect(token).to.be.a('string').and.not.empty;", "  pm.collectionVariables.set('csrfToken', token);", "});"] } }]
+    },
+    {
+      "name": "Health check",
+      "request": { "method": "GET", "url": "{{baseUrl}}/health" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('returns API health', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.json().success).to.eql(true);", "});"] } }]
+    },
+    {
+      "name": "Admin login",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"email\":\"{{adminEmail}}\",\"password\":\"{{adminPassword}}\"}", "options": { "raw": { "language": "json" } } },
+        "url": "{{baseUrl}}/auth/login"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('admin login sets an HttpOnly cookie', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.json().admin.email).to.eql(pm.collectionVariables.get('adminEmail'));", "  pm.expect(pm.response.headers.get('Set-Cookie')).to.include('adminToken=');", "});"] } }]
+    },
+    {
+      "name": "Get current admin",
+      "request": { "method": "GET", "url": "{{baseUrl}}/auth/me" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('validates the admin cookie', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.json().admin.email).to.eql(pm.collectionVariables.get('adminEmail'));", "});"] } }]
+    },
+    {
+      "name": "List resources",
+      "request": { "method": "GET", "url": "{{baseUrl}}/resources" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('lists resources', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.json().data).to.be.an('array');", "});"] } }]
+    },
+    {
+      "name": "Search resources",
+      "request": { "method": "GET", "url": "{{baseUrl}}/resources?search=women" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('search returns a resource list', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.json().data).to.be.an('array');", "});"] } }]
+    },
+    {
+      "name": "Filter resources by category",
+      "request": { "method": "GET", "url": "{{baseUrl}}/resources?category=Helpline" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('category filter returns only helplines', function () {", "  pm.response.to.have.status(200);", "  pm.response.json().data.forEach(function (item) { pm.expect(item.category).to.eql('Helpline'); });", "});"] } }]
+    },
+    {
+      "name": "Reject resource create without admin token",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"title\":\"Unauthorized test\",\"category\":\"Rights\",\"description\":\"This should not be created without an admin token.\"}", "options": { "raw": { "language": "json" } } },
+        "url": "{{unauthBaseUrl}}/resources"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('protects resource creation', function () {", "  pm.response.to.have.status(401);", "});"] } }]
+    },
+    {
+      "name": "Create resource",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"title\":\"Postman API test resource\",\"category\":\"Rights\",\"description\":\"Temporary resource used to verify create, read, update and delete API routes.\",\"contactNumber\":\"\",\"websiteLink\":\"https://www.indiacode.nic.in/\"}", "options": { "raw": { "language": "json" } } },
+        "url": "{{baseUrl}}/resources"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('creates a resource', function () {", "  pm.response.to.have.status(201);", "  var body = pm.response.json();", "  pm.expect(body.data._id).to.be.a('string');", "  pm.collectionVariables.set('resourceId', body.data._id);", "});"] } }]
+    },
+    {
+      "name": "Read resource details",
+      "request": { "method": "GET", "url": "{{baseUrl}}/resources/{{resourceId}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('returns the created resource', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.json().data._id).to.eql(pm.collectionVariables.get('resourceId'));", "});"] } }]
+    },
+    {
+      "name": "Reject resource update without admin token",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"title\":\"Unauthorized update\",\"category\":\"Rights\",\"description\":\"This update should be rejected without an admin token.\"}", "options": { "raw": { "language": "json" } } },
+        "url": "{{unauthBaseUrl}}/resources/{{resourceId}}"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('protects resource updates', function () {", "  pm.response.to.have.status(401);", "});"] } }]
+    },
+    {
+      "name": "Update resource",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"title\":\"Postman API test resource (updated)\",\"category\":\"Rights\",\"description\":\"Updated temporary resource used to verify the protected update route and field validation.\",\"contactNumber\":\"\",\"websiteLink\":\"https://www.indiacode.nic.in/\"}", "options": { "raw": { "language": "json" } } },
+        "url": "{{baseUrl}}/resources/{{resourceId}}"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('updates a resource', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.json().data.title).to.include('(updated)');", "});"] } }]
+    },
+    {
+      "name": "Reject invalid resource",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"title\":\"Invalid\",\"category\":\"Unknown\",\"description\":\"Too short\",\"websiteLink\":\"javascript:alert(1)\"}", "options": { "raw": { "language": "json" } } },
+        "url": "{{baseUrl}}/resources"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('rejects invalid resource fields', function () {", "  pm.response.to.have.status(400);", "});"] } }]
+    },
+    {
+      "name": "Reject resource delete without admin token",
+      "request": { "method": "DELETE", "url": "{{unauthBaseUrl}}/resources/{{resourceId}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('protects resource deletion', function () {", "  pm.response.to.have.status(401);", "});"] } }]
+    },
+    {
+      "name": "Delete resource",
+      "request": {
+        "method": "DELETE",
+        "header": [{ "key": "X-CSRF-Token", "value": "{{csrfToken}}" }],
+        "url": "{{baseUrl}}/resources/{{resourceId}}"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('deletes the created resource', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.json().message).to.eql('Resource deleted');", "});"] } }]
+    },
+    {
+      "name": "Read deleted resource",
+      "request": { "method": "GET", "url": "{{baseUrl}}/resources/{{resourceId}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('returns not found after deletion', function () {", "  pm.response.to.have.status(404);", "});"] } }]
+    },
+    {
+      "name": "Logout",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-CSRF-Token", "value": "{{csrfToken}}" }],
+        "url": "{{baseUrl}}/auth/logout"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('clears the admin cookie', function () {", "  pm.response.to.have.status(200);", "});"] } }]
+    },
+    {
+      "name": "Admin session ends after logout",
+      "request": { "method": "GET", "url": "{{baseUrl}}/auth/me" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('rejects admin session after logout', function () {", "  pm.response.to.have.status(401);", "});"] } }]
+    }
+  ]
+}
